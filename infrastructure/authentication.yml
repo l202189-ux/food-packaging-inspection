@@ -1,0 +1,129 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Google sign-in and inspection groups for Food Packaging Inspection.
+Parameters:
+  GoogleClientId:
+    Type: String
+    AllowedPattern: '[0-9A-Za-z._-]+\.apps\.googleusercontent\.com'
+  GoogleClientSecret:
+    Type: String
+    NoEcho: true
+    MinLength: 1
+
+Resources:
+  FunctionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+
+  AssignInspector:
+    Type: AWS::Lambda::Function
+    Properties:
+      Runtime: python3.13
+      Handler: index.handler
+      Role: !GetAtt FunctionRole.Arn
+      Timeout: 5
+      Code:
+        ZipFile: |
+          import boto3
+
+          cognito = boto3.client("cognito-idp")
+
+          def handler(event, context):
+              if event["triggerSource"] == "PostConfirmation_ConfirmSignUp":
+                  cognito.admin_add_user_to_group(
+                      UserPoolId=event["userPoolId"],
+                      Username=event["userName"],
+                      GroupName="Inspectors"
+                  )
+              return event
+
+  UserPool:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolName: food-packaging-inspection
+      UserPoolTier: LITE
+      LambdaConfig:
+        PostConfirmation: !GetAtt AssignInspector.Arn
+
+  AddGroupPermission:
+    Type: AWS::IAM::Policy
+    Properties:
+      PolicyName: AssignInspectionGroup
+      Roles: [!Ref FunctionRole]
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action: cognito-idp:AdminAddUserToGroup
+            Resource: !GetAtt UserPool.Arn
+
+  InvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref AssignInspector
+      Action: lambda:InvokeFunction
+      Principal: cognito-idp.amazonaws.com
+      SourceArn: !GetAtt UserPool.Arn
+      SourceAccount: !Ref AWS::AccountId
+
+  Inspectors:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties:
+      UserPoolId: !Ref UserPool
+      GroupName: Inspectors
+
+  Reviewers:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties:
+      UserPoolId: !Ref UserPool
+      GroupName: Reviewers
+
+  Domain:
+    Type: AWS::Cognito::UserPoolDomain
+    Properties:
+      Domain: packaging-d2w303wmt2hd9q
+      UserPoolId: !Ref UserPool
+
+  Google:
+    Type: AWS::Cognito::UserPoolIdentityProvider
+    Properties:
+      UserPoolId: !Ref UserPool
+      ProviderName: Google
+      ProviderType: Google
+      ProviderDetails:
+        client_id: !Ref GoogleClientId
+        client_secret: !Ref GoogleClientSecret
+        authorize_scopes: openid email profile
+      AttributeMapping:
+        email: email
+
+  WebClient:
+    Type: AWS::Cognito::UserPoolClient
+    DependsOn: [Google, Inspectors, Reviewers, InvokePermission, AddGroupPermission]
+    Properties:
+      UserPoolId: !Ref UserPool
+      ClientName: packaging-web
+      GenerateSecret: false
+      SupportedIdentityProviders: [Google]
+      ExplicitAuthFlows: [ALLOW_REFRESH_TOKEN_AUTH]
+      AllowedOAuthFlowsUserPoolClient: true
+      AllowedOAuthFlows: [code]
+      AllowedOAuthScopes: [openid, email]
+      CallbackURLs: [https://main.d2w303wmt2hd9q.amplifyapp.com/]
+      LogoutURLs: [https://main.d2w303wmt2hd9q.amplifyapp.com/]
+
+Outputs:
+  UserPoolId:
+    Value: !Ref UserPool
+  WebClientId:
+    Value: !Ref WebClient
+  LoginDomain:
+    Value: !Sub https://${Domain}.auth.${AWS::Region}.amazoncognito.com
