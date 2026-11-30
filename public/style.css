@@ -1,0 +1,47 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: #f7f8f4;
+  color: #203b34;
+  font-family: "Segoe UI", Arial, sans-serif;
+  line-height: 1.6;
+}
+
+main {
+  max-width: 46rem;
+  margin: 0 auto;
+  padding: 3rem 1.25rem;
+}
+
+header {
+  border-top: 0.4rem solid #296549;
+}
+
+h1 {
+  font-size: clamp(2rem, 6vw, 3.5rem);
+  line-height: 1.1;
+  margin-bottom: 0.75rem;
+}
+
+section {
+  margin-top: 2.5rem;
+}
+
+details {
+  padding: 0.9rem 1rem;
+  border-bottom: 1px solid #ccd6cc;
+  background: #fff;
+}
+
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+summary:focus-visible {
+  outline: 2px solid #296549;
+  outline-offset: 3px;
+}
