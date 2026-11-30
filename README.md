@@ -26,10 +26,10 @@ GitHub Actions runs HTMLHint, Prettier, Gitleaks, Semgrep and npm audit on pushe
 
 ## Google sign-in
 
-Deploy `infrastructure/authentication.yml` with AWS CloudFormation in US East (N. Virginia).
+Deploy `infrastructure/authentication.yml` with AWS CloudFormation in Asia Pacific (Sydney).
 Use a Google OAuth web client with this authorized redirect URI:
 
-`https://packaging-d2w303wmt2hd9q.auth.us-east-1.amazoncognito.com/oauth2/idpresponse`
+`https://packaging-d2w303wmt2hd9q.auth.ap-southeast-2.amazoncognito.com/oauth2/idpresponse`
 
 Enter the Google client ID and secret as stack parameters. Copy the public UserPoolId and WebClientId outputs
 into `public/auth-config.js`. New Google users join Inspectors on first sign-in. To give a second account

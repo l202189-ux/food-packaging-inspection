@@ -9,7 +9,7 @@ async function showAccount() {
   account.hidden = false;
   const home = window.location.origin + "/";
   const manager = new oidc.UserManager({
-    authority: "https://cognito-idp.us-east-1.amazonaws.com/" + authSettings.userPoolId,
+    authority: "https://cognito-idp.ap-southeast-2.amazonaws.com/" + authSettings.userPoolId,
     client_id: authSettings.clientId,
     redirect_uri: home,
     response_type: "code",
