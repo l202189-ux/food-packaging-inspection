@@ -1,0 +1,8 @@
+rules:
+  - id: insecure-script-source
+    languages: [generic]
+    paths:
+      include: ["*.html"]
+    message: Use HTTPS for external scripts.
+    severity: ERROR
+    pattern-regex: '(?i)<script\s+[^>]*src\s*=\s*["\x27]http://'

@@ -1,0 +1,11 @@
+version: 1
+frontend:
+  phases:
+    build:
+      commands:
+        - test -s public/index.html
+        - test -s public/style.css
+  artifacts:
+    baseDirectory: public
+    files:
+      - "**/*"
