@@ -5,6 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Food Packaging Inspection</title>
     <link rel="stylesheet" href="style.css" />
+    <script defer src="vendor/oidc-client-ts.min.js"></script>
+    <script defer src="auth-config.js"></script>
+    <script defer src="auth.js"></script>
   </head>
   <body>
     <main>
@@ -12,6 +15,11 @@
         <h1>Food Packaging Inspection</h1>
         <p>Use this guide to identify the defect and choose what to photograph.</p>
       </header>
+      <section id="account" aria-label="Account" hidden>
+        <p id="account-status" role="status"></p>
+        <button id="sign-in" type="button" hidden>Sign in with Google</button>
+        <button id="sign-out" type="button" hidden>Sign out</button>
+      </section>
       <section aria-labelledby="guide">
         <h2 id="guide">Packaging defect guide</h2>
         <details>

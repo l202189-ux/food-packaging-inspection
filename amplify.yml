@@ -4,7 +4,9 @@ frontend:
     build:
       commands:
         - test -s public/index.html
-        - test -s public/style.css
+        - npm ci
+        - mkdir -p public/vendor
+        - cp node_modules/oidc-client-ts/dist/browser/oidc-client-ts.min.js public/vendor/
   artifacts:
     baseDirectory: public
     files:
