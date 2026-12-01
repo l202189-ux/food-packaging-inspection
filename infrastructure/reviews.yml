@@ -120,7 +120,7 @@ Resources:
                   table.update_item(
                       Key={"owner": owner, "inspectionId": inspection_id},
                       UpdateExpression="SET #status = :reviewed",
-                      ConditionExpression="attribute_exists(owner) AND #status = :pending",
+                      ConditionExpression="attribute_exists(inspectionId) AND #status = :pending",
                       ExpressionAttributeNames={"#status": "status"},
                       ExpressionAttributeValues={":pending": "Pending", ":reviewed": "Reviewed"}
                   )
