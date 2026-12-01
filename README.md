@@ -18,11 +18,9 @@ inspections and mark them as reviewed.
 
 Region: Asia Pacific (Sydney), `ap-southeast-2`.
 
-| Stack | Template | Resources |
-| --- | --- | --- |
-| packaging-auth | `infrastructure/authentication.yml` | Cognito, Google sign-in, groups and Lambda trigger |
-| packaging-inspections | `infrastructure/inspections.yml` | REST API, Lambda, S3 and DynamoDB |
-| packaging-reviews | `infrastructure/reviews.yml` | AppSync and Lambda |
+- `packaging-auth`: `infrastructure/authentication.yml` (Cognito and group assignment).
+- `packaging-inspections`: `infrastructure/inspections.yml` (REST API, Lambda, S3 and DynamoDB).
+- `packaging-reviews`: `infrastructure/reviews.yml` (AppSync and Lambda).
 
 For a new deployment, create the stacks in the order shown. Supply the Google OAuth client ID and
 secret to the authentication stack. Use its Cognito outputs when creating the API stacks, and pass
