@@ -20,8 +20,13 @@ function selectView(name) {
 function showWorkspace(email, roles) {
   account.hidden = true;
   accountBar.hidden = false;
+  const roleNames = roles.map((role) => (role === "Inspectors" ? "Inspector" : "Reviewer"));
   document.getElementById("signed-in-status").textContent =
-    "Signed in as " + email + ". Groups: " + (roles.join(", ") || "none");
+    "Signed in as " +
+    email +
+    " | " +
+    (roleNames.length > 1 ? "Roles: " : "Role: ") +
+    (roleNames.join(", ") || "none");
   for (const button of navButtons) {
     const role = button.dataset.view === "review" ? "Reviewers" : "Inspectors";
     button.hidden = !roles.includes(role);

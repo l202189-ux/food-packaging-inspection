@@ -174,7 +174,22 @@ select {
 }
 
 input[type="file"] {
-  padding: 8px;
+  padding: 6px;
+}
+
+input[type="file"]::file-selector-button {
+  margin-right: 10px;
+  padding: 7px 12px;
+  color: #23354d;
+  background: #e6eaf0;
+  border: 1px solid #8290a2;
+  border-radius: 3px;
+  font: inherit;
+  cursor: pointer;
+}
+
+input[type="file"]::file-selector-button:hover {
+  background: #d3dae3;
 }
 
 button {
@@ -251,6 +266,10 @@ details p {
   overflow-x: auto;
   background: white;
   border: 1px solid #d3dae3;
+}
+
+.table-wrap:has(tbody:empty) {
+  display: none;
 }
 
 table {
