@@ -100,7 +100,7 @@ async function loadReviews(reset, reviewed = false) {
     if (reviewList.childElementCount) {
       showStatus(reviewStatus, reviewed ? "Inspection reviewed." : "", reviewed ? "success" : "info");
     } else {
-      const message = reviewCursor ? "Load more to check for pending inspections." : "No pending inspections.";
+      const message = reviewCursor ? "Load more inspections." : "No pending inspections.";
       showStatus(
         reviewStatus,
         reviewed ? "Inspection reviewed. " + message : message,
