@@ -115,7 +115,6 @@ Resources:
               inspection_id = arguments["inspectionId"]
               if not owner or not inspection_id or len(owner) > 100 or len(inspection_id) > 100:
                   raise ValueError("Invalid inspection.")
-              # Only existing Pending records may change to Reviewed.
               try:
                   table.update_item(
                       Key={"owner": owner, "inspectionId": inspection_id},

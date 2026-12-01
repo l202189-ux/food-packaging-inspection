@@ -153,12 +153,11 @@ Resources:
                   "photoKey": photo_key
               }
 
-              # A record is only visible after its photograph has been stored.
               s3.put_object(Bucket=bucket, Key=photo_key, Body=photo, ContentType=content_type)
               try:
                   table.put_item(Item=record, ConditionExpression="attribute_not_exists(inspectionId)")
               except Exception:
-                  # Keep the upload if the database result is uncertain.
+                  # The database write may have succeeded despite an error.
                   print("Inspection database write failed")
                   raise
               print("Inspection submitted")
