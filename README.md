@@ -45,3 +45,14 @@ The REST API accepts Cognito ID tokens. Inspectors can submit one JPEG or PNG up
 own records. Photographs are private in S3 and are shown using short-lived signed URLs. Refresh the
 inspection history to renew the photo links. The DynamoDB table uses on-demand billing and the Lambda log
 group retains logs for seven days.
+
+## Review API
+
+Deploy `infrastructure/reviews.yml` as a new CloudFormation stack in Sydney. Use the table name and
+photo bucket name from the existing inspection stack outputs. Copy the ReviewApiUrl output into
+`public/review-config.js` and push to main.
+
+The GraphQL API uses Cognito ID tokens. Only Reviewers can list pending inspections or change a
+status to Reviewed. The review function reads the existing table in pages and retrieves private
+photos with signed URLs. The conditional database update prevents reviewing the same inspection
+twice. Reviewed inspections remain in the original inspector's history.

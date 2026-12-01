@@ -1,0 +1,257 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Cognito-protected GraphQL API for reviewing inspections.
+Parameters:
+  UserPoolId:
+    Type: String
+    Default: ap-southeast-2_RN95KLFHs
+  AppClientId:
+    Type: String
+    Default: 68kbqdnfeev8gnv1gkc82d7jrn
+  InspectionTable:
+    Type: String
+    Description: InspectionTable output from packaging-inspections.
+  PhotoBucket:
+    Type: String
+    Description: PhotoBucket output from packaging-inspections.
+
+Resources:
+  ReviewRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: ReviewData
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - dynamodb:Scan
+                  - dynamodb:UpdateItem
+                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${InspectionTable}
+              - Effect: Allow
+                Action: s3:GetObject
+                Resource: !Sub arn:${AWS::Partition}:s3:::${PhotoBucket}/inspections/*
+
+  ReviewFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      Runtime: python3.13
+      Handler: index.handler
+      Role: !GetAtt ReviewRole.Arn
+      Timeout: 20
+      MemorySize: 128
+      Environment:
+        Variables:
+          TABLE: !Ref InspectionTable
+          BUCKET: !Ref PhotoBucket
+          APP_CLIENT_ID: !Ref AppClientId
+      Code:
+        ZipFile: |
+          import base64
+          import json
+          import os
+
+          import boto3
+          from boto3.dynamodb.conditions import Attr
+          from botocore.exceptions import ClientError
+
+          table = boto3.resource("dynamodb").Table(os.environ["TABLE"])
+          s3 = boto3.client("s3")
+
+          def pending_inspections(arguments):
+              parameters = {
+                  "FilterExpression": Attr("status").eq("Pending"),
+                  "Limit": 30,
+                  "ConsistentRead": True
+              }
+              cursor = arguments.get("cursor")
+              if cursor:
+                  try:
+                      if len(cursor) > 500:
+                          raise ValueError()
+                      key = json.loads(base64.urlsafe_b64decode(cursor))
+                      if (set(key) != {"owner", "inspectionId"}
+                              or not all(isinstance(value, str) and 0 < len(value) <= 100
+                                         for value in key.values())):
+                          raise ValueError()
+                      parameters["ExclusiveStartKey"] = key
+                  except (ValueError, TypeError, AttributeError):
+                      raise ValueError("Invalid review cursor.") from None
+
+              result = table.scan(**parameters)
+              records = []
+              for item in result["Items"]:
+                  photo_url = s3.generate_presigned_url(
+                      "get_object",
+                      Params={"Bucket": os.environ["BUCKET"], "Key": item["photoKey"]},
+                      ExpiresIn=300
+                  )
+                  records.append({
+                      "owner": item["owner"],
+                      "inspectionId": item["inspectionId"],
+                      "productName": item["productName"],
+                      "defect": item["defect"],
+                      "createdAt": item["createdAt"],
+                      "status": item["status"],
+                      "photoUrl": photo_url
+                  })
+
+              last = result.get("LastEvaluatedKey")
+              next_cursor = base64.urlsafe_b64encode(json.dumps(last).encode()).decode() if last else None
+              print("Pending inspections requested")
+              return {"records": records, "nextCursor": next_cursor}
+
+          def mark_reviewed(arguments):
+              owner = arguments["owner"]
+              inspection_id = arguments["inspectionId"]
+              if not owner or not inspection_id or len(owner) > 100 or len(inspection_id) > 100:
+                  raise ValueError("Invalid inspection.")
+              # Only existing Pending records may change to Reviewed.
+              try:
+                  table.update_item(
+                      Key={"owner": owner, "inspectionId": inspection_id},
+                      UpdateExpression="SET #status = :reviewed",
+                      ConditionExpression="attribute_exists(owner) AND #status = :pending",
+                      ExpressionAttributeNames={"#status": "status"},
+                      ExpressionAttributeValues={":pending": "Pending", ":reviewed": "Reviewed"}
+                  )
+              except ClientError as error:
+                  if error.response["Error"]["Code"] == "ConditionalCheckFailedException":
+                      raise ValueError("This inspection is no longer pending. Refresh the list.") from None
+                  raise
+              print("Inspection marked reviewed")
+              return {"inspectionId": inspection_id, "status": "Reviewed"}
+
+          def handler(event, context):
+              claims = (event.get("identity") or {}).get("claims") or {}
+              groups = claims.get("cognito:groups") or []
+              if isinstance(groups, str):
+                  groups = [group.strip(" []\"'") for group in groups.split(",")]
+              if (not claims.get("sub") or claims.get("token_use") != "id"
+                      or claims.get("aud") != os.environ["APP_CLIENT_ID"]
+                      or "Reviewers" not in groups):
+                  raise PermissionError("Reviewer access required.")
+
+              field = event["info"]["fieldName"]
+              arguments = event.get("arguments") or {}
+              try:
+                  if field == "pendingInspections":
+                      return pending_inspections(arguments)
+                  if field == "markReviewed":
+                      return mark_reviewed(arguments)
+                  raise ValueError("Unknown review operation.")
+              except ClientError as error:
+                  print("Review request failed:", error.response["Error"]["Code"])
+                  raise RuntimeError("The review request failed. Please try again.") from None
+
+  ReviewLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${ReviewFunction}
+      RetentionInDays: 7
+
+  ReviewApi:
+    Type: AWS::AppSync::GraphQLApi
+    Properties:
+      Name: packaging-inspection-graphql
+      AuthenticationType: AMAZON_COGNITO_USER_POOLS
+      UserPoolConfig:
+        AwsRegion: !Ref AWS::Region
+        UserPoolId: !Ref UserPoolId
+        AppIdClientRegex: !Sub ^${AppClientId}$
+        DefaultAction: ALLOW
+
+  ReviewSchema:
+    Type: AWS::AppSync::GraphQLSchema
+    Properties:
+      ApiId: !GetAtt ReviewApi.ApiId
+      Definition: |
+        type PendingInspection {
+          owner: ID!
+          inspectionId: ID!
+          productName: String!
+          defect: String!
+          createdAt: String!
+          status: String!
+          photoUrl: String!
+        }
+
+        type PendingPage {
+          records: [PendingInspection!]!
+          nextCursor: String
+        }
+
+        type ReviewResult {
+          inspectionId: ID!
+          status: String!
+        }
+
+        type Query {
+          pendingInspections(cursor: String): PendingPage
+        }
+
+        type Mutation {
+          markReviewed(owner: ID!, inspectionId: ID!): ReviewResult
+        }
+
+  AppSyncRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: appsync.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: InvokeReviewFunction
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: !GetAtt ReviewFunction.Arn
+
+  ReviewDataSource:
+    Type: AWS::AppSync::DataSource
+    Properties:
+      ApiId: !GetAtt ReviewApi.ApiId
+      Name: ReviewLambda
+      Type: AWS_LAMBDA
+      ServiceRoleArn: !GetAtt AppSyncRole.Arn
+      LambdaConfig:
+        LambdaFunctionArn: !GetAtt ReviewFunction.Arn
+
+  PendingResolver:
+    Type: AWS::AppSync::Resolver
+    DependsOn: ReviewSchema
+    Properties:
+      ApiId: !GetAtt ReviewApi.ApiId
+      TypeName: Query
+      FieldName: pendingInspections
+      DataSourceName: !GetAtt ReviewDataSource.Name
+
+  ReviewResolver:
+    Type: AWS::AppSync::Resolver
+    DependsOn: ReviewSchema
+    Properties:
+      ApiId: !GetAtt ReviewApi.ApiId
+      TypeName: Mutation
+      FieldName: markReviewed
+      DataSourceName: !GetAtt ReviewDataSource.Name
+
+Outputs:
+  ReviewApiUrl:
+    Value: !GetAtt ReviewApi.GraphQLUrl
+  ReviewFunctionName:
+    Value: !Ref ReviewFunction

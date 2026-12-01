@@ -20,6 +20,7 @@ async function showAccount() {
 
   function showSignedOut(message) {
     closeInspections();
+    closeReviews();
     statusText.textContent = message;
     signIn.hidden = false;
     signOut.hidden = true;
@@ -37,6 +38,7 @@ async function showAccount() {
 
   signOut.onclick = async function () {
     closeInspections();
+    closeReviews();
     await manager.removeUser();
     const logout = new URL("/logout", authSettings.domain);
     logout.searchParams.set("client_id", authSettings.clientId);
@@ -70,6 +72,7 @@ async function showAccount() {
       "Signed in as " + user.profile.email + ". Groups: " + (roles.join(", ") || "none");
     signOut.hidden = false;
     if (roles.includes("Inspectors")) openInspections(user.id_token);
+    if (roles.includes("Reviewers")) openReviews(user.id_token);
   } catch {
     await manager.removeUser();
     showSignedOut("Sign-in did not finish. Please try again.");

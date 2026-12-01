@@ -9,6 +9,8 @@
     <script defer src="auth-config.js"></script>
     <script defer src="inspection-config.js"></script>
     <script defer src="inspections.js"></script>
+    <script defer src="review-config.js"></script>
+    <script defer src="reviews.js"></script>
     <script defer src="auth.js"></script>
   </head>
   <body>
@@ -66,6 +68,14 @@
           <div id="inspection-list"></div>
           <button id="more-inspections" type="button" hidden>Load more</button>
         </section>
+      </section>
+      <section id="review-area" hidden>
+        <h2>Review Inspections</h2>
+        <p>Check the photograph and defect details before marking an inspection as reviewed.</p>
+        <button id="refresh-reviews" type="button">Refresh pending inspections</button>
+        <p id="review-status" role="status"></p>
+        <div id="review-list"></div>
+        <button id="more-reviews" type="button" hidden>Load more</button>
       </section>
     </main>
   </body>

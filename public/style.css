@@ -99,3 +99,7 @@ button:disabled {
   max-height: 18rem;
   object-fit: contain;
 }
+
+.inspection-record button {
+  margin-top: 1rem;
+}
