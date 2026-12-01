@@ -14,7 +14,7 @@ function closeReviews() {
   reviewArea.hidden = true;
   moreReviews.hidden = true;
   reviewList.replaceChildren();
-  reviewStatus.textContent = "";
+  showStatus(reviewStatus, "");
 }
 
 function openReviews(token) {
@@ -76,11 +76,11 @@ function displayReview(record) {
   reviewList.append(row);
 }
 
-async function loadReviews(reset) {
+async function loadReviews(reset, reviewed = false) {
   const token = reviewToken;
   if (!token || reviewBusy || !reviewSettings.apiUrl) return;
   setReviewBusy(true);
-  reviewStatus.textContent = "Loading pending inspections...";
+  showStatus(reviewStatus, "Loading inspections...");
   try {
     const result = await reviewRequest(
       token,
@@ -98,14 +98,17 @@ async function loadReviews(reset) {
     reviewCursor = result.pendingInspections.nextCursor || "";
     moreReviews.hidden = !reviewCursor;
     if (reviewList.childElementCount) {
-      reviewStatus.textContent = "";
+      showStatus(reviewStatus, reviewed ? "Inspection reviewed." : "", reviewed ? "success" : "info");
     } else {
-      reviewStatus.textContent = reviewCursor
-        ? "No pending inspections on this page. Load more to continue."
-        : "No pending inspections.";
+      const message = reviewCursor ? "Load more to check for pending inspections." : "No pending inspections.";
+      showStatus(
+        reviewStatus,
+        reviewed ? "Inspection reviewed. " + message : message,
+        reviewed ? "success" : "info",
+      );
     }
   } catch (error) {
-    if (token === reviewToken) reviewStatus.textContent = error.message;
+    if (token === reviewToken) showStatus(reviewStatus, error.message, "error");
   } finally {
     if (token === reviewToken) setReviewBusy(false);
   }
@@ -116,6 +119,7 @@ async function markReviewed(record) {
   if (!token || reviewBusy) return;
   if (!window.confirm("Mark this inspection as reviewed?")) return;
   setReviewBusy(true);
+  showStatus(reviewStatus, "Saving review...");
   let saved = false;
   try {
     await reviewRequest(
@@ -128,13 +132,13 @@ async function markReviewed(record) {
     if (token !== reviewToken) return;
     saved = true;
   } catch (error) {
-    if (token === reviewToken) reviewStatus.textContent = error.message;
+    if (token === reviewToken) showStatus(reviewStatus, error.message, "error");
   } finally {
     if (token === reviewToken) setReviewBusy(false);
   }
   if (saved && token === reviewToken) {
     reviewList.replaceChildren();
-    await loadReviews(true);
+    await loadReviews(true, true);
     if (inspectionToken) await loadInspections(true);
   }
 }

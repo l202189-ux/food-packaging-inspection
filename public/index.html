@@ -36,13 +36,11 @@
     <main class="page-width">
       <section id="account" class="login" aria-labelledby="login-title" hidden>
         <h2 id="login-title">Sign in</h2>
-        <p>Use your Google account to submit and review packaging inspections.</p>
         <p id="account-status" role="status"></p>
         <button id="sign-in" type="button" hidden>Sign in with Google</button>
       </section>
       <section id="new-view" hidden>
         <h2>New inspection</h2>
-        <p class="intro">Record a packaging defect and attach a photograph of the affected product.</p>
         <div class="submission-layout">
           <section id="inspection-area" aria-label="Inspection details" hidden>
             <p id="inspection-status" role="status"></p>
@@ -71,30 +69,28 @@
                   aria-describedby="photo-hint"
                   required
                 />
+                <div id="photo-preview" hidden></div>
               </div>
               <button id="submit-inspection" type="submit">Submit inspection</button>
             </form>
           </section>
           <aside class="defect-guide" aria-labelledby="guide">
             <h3 id="guide">Packaging defect guide</h3>
-            <p class="hint">Select a defect to see what to photograph.</p>
             <details>
               <summary>Damaged packaging</summary>
-              <p>Show the dent, tear or puncture and the surrounding part of the package.</p>
+              <p>Photograph the damaged area.</p>
             </details>
             <details>
               <summary>Broken seal</summary>
-              <p>Photograph the open seam or gap where the seal has separated.</p>
+              <p>Photograph the broken seal.</p>
             </details>
             <details>
               <summary>Unreadable batch code</summary>
-              <p>
-                Photograph the full batch code in focus so the reviewer can identify unreadable characters.
-              </p>
+              <p>Photograph the full batch code.</p>
             </details>
             <details>
               <summary>Missing label</summary>
-              <p>Show the whole side of the package where the label should appear.</p>
+              <p>Photograph the area with the missing label.</p>
             </details>
           </aside>
         </div>
@@ -105,7 +101,6 @@
             <h2>My inspections</h2>
             <button id="refresh-inspections" class="secondary" type="button">Refresh</button>
           </div>
-          <p class="intro">Track the inspections you have submitted and their review status.</p>
           <p id="history-status" role="status"></p>
           <div class="table-wrap" tabindex="0" role="region" aria-label="My inspections table">
             <table>
@@ -130,9 +125,6 @@
             <h2>Review inspections</h2>
             <button id="refresh-reviews" class="secondary" type="button">Refresh</button>
           </div>
-          <p class="intro">
-            Check the photograph and defect details before marking an inspection as reviewed.
-          </p>
           <p id="review-status" role="status"></p>
           <div class="table-wrap" tabindex="0" role="region" aria-label="Pending inspections table">
             <table>

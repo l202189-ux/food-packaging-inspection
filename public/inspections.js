@@ -9,6 +9,43 @@ const refreshInspections = document.getElementById("refresh-inspections");
 const moreInspections = document.getElementById("more-inspections");
 let inspectionToken = "";
 let nextInspection = "";
+const photoInput = document.getElementById("photo");
+const photoPreview = document.getElementById("photo-preview");
+let previewUrl = "";
+
+function showStatus(element, message, state = "info") {
+  element.dataset.state = state;
+  element.textContent = message;
+}
+
+function clearPhotoPreview() {
+  if (previewUrl) URL.revokeObjectURL(previewUrl);
+  previewUrl = "";
+  photoPreview.replaceChildren();
+  photoPreview.hidden = true;
+}
+
+photoInput.addEventListener("change", () => {
+  clearPhotoPreview();
+  const file = photoInput.files[0];
+  if (!file) return;
+  if (!["image/jpeg", "image/png"].includes(file.type) || file.size > 2 * 1024 * 1024) {
+    showStatus(inspectionStatus, "Choose a JPEG or PNG up to 2 MB.", "error");
+    return;
+  }
+  showStatus(inspectionStatus, "");
+  previewUrl = URL.createObjectURL(file);
+  const image = document.createElement("img");
+  image.alt = "Selected photograph";
+  image.onerror = () => {
+    if (photoPreview.contains(image)) clearPhotoPreview();
+  };
+  image.src = previewUrl;
+  photoPreview.append(image);
+  photoPreview.hidden = false;
+});
+
+inspectionForm.addEventListener("reset", clearPhotoPreview);
 
 function closeInspections() {
   inspectionToken = "";
@@ -19,8 +56,8 @@ function closeInspections() {
   moreInspections.hidden = true;
   inspectionList.replaceChildren();
   inspectionForm.reset();
-  inspectionStatus.textContent = "";
-  historyStatus.textContent = "";
+  showStatus(inspectionStatus, "");
+  showStatus(historyStatus, "");
 }
 
 function openInspections(token) {
@@ -71,26 +108,28 @@ inspectionForm.addEventListener("submit", async (event) => {
   const defect = document.getElementById("defect").value;
   const file = document.getElementById("photo").files[0];
   if (!productName) {
-    inspectionStatus.textContent = "Enter a product name.";
+    showStatus(inspectionStatus, "Enter a product name.", "error");
+    document.getElementById("product-name").focus();
     return;
   }
   if (!file || !["image/jpeg", "image/png"].includes(file.type) || file.size > 2 * 1024 * 1024) {
-    inspectionStatus.textContent = "Choose a JPEG or PNG photograph no larger than 2 MB.";
+    showStatus(inspectionStatus, "Choose a JPEG or PNG up to 2 MB.", "error");
+    photoInput.focus();
     return;
   }
 
   submitInspection.disabled = true;
-  inspectionStatus.textContent = "Submitting inspection...";
+  showStatus(inspectionStatus, "Submitting...");
   try {
     const photo = await readPhoto(file);
     if (token !== inspectionToken) return;
     await inspectionRequest("POST", token, { productName, defect, photo, contentType: file.type });
     if (token !== inspectionToken) return;
     inspectionForm.reset();
-    inspectionStatus.textContent = "Inspection submitted successfully.";
+    showStatus(inspectionStatus, "Inspection submitted.", "success");
     await loadInspections(true);
   } catch (error) {
-    if (token === inspectionToken) inspectionStatus.textContent = error.message;
+    if (token === inspectionToken) showStatus(inspectionStatus, error.message, "error");
   } finally {
     submitInspection.disabled = false;
   }
@@ -116,7 +155,10 @@ function inspectionRow(record) {
   row.insertCell().textContent = record.defect;
   const date = row.insertCell();
   date.className = "date";
-  date.textContent = new Date(record.createdAt).toLocaleString();
+  date.textContent = new Date(record.createdAt).toLocaleString("en-GB", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
   const status = row.insertCell();
   status.className = "status";
   if (record.status === "Pending") status.classList.add("status-pending");
@@ -139,7 +181,7 @@ async function loadInspections(reset) {
   if (!token) return;
   refreshInspections.disabled = true;
   moreInspections.disabled = true;
-  historyStatus.textContent = "Loading inspections...";
+  showStatus(historyStatus, "Loading inspections...");
   try {
     const result = await inspectionRequest("GET", token, null, reset ? "" : nextInspection);
     if (token !== inspectionToken) return;
@@ -147,9 +189,9 @@ async function loadInspections(reset) {
     for (const record of result.records) displayInspection(record);
     nextInspection = result.nextCursor || "";
     moreInspections.hidden = !nextInspection;
-    historyStatus.textContent = inspectionList.childElementCount ? "" : "No inspections yet.";
+    showStatus(historyStatus, inspectionList.childElementCount ? "" : "No inspections yet.");
   } catch (error) {
-    if (token === inspectionToken) historyStatus.textContent = error.message;
+    if (token === inspectionToken) showStatus(historyStatus, error.message, "error");
   } finally {
     refreshInspections.disabled = false;
     moreInspections.disabled = false;
