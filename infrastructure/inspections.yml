@@ -64,7 +64,6 @@ Resources:
                 Action:
                   - s3:PutObject
                   - s3:GetObject
-                  - s3:DeleteObject
                 Resource: !Sub ${Photos.Arn}/inspections/*
               - Effect: Allow
                 Action:
@@ -283,6 +282,7 @@ Resources:
       AuthorizationType: NONE
       Integration:
         Type: MOCK
+        PassthroughBehavior: NEVER
         RequestTemplates:
           application/json: '{"statusCode": 200}'
         IntegrationResponses:
@@ -324,7 +324,14 @@ Resources:
 
   Deployment:
     Type: AWS::ApiGateway::Deployment
-    DependsOn: [GetInspections, PostInspection, Preflight, InvokeInspection, InspectionLogs, ClientErrors, ServerErrors]
+    DependsOn:
+      - GetInspections
+      - PostInspection
+      - Preflight
+      - InvokeInspection
+      - InspectionLogs
+      - ClientErrors
+      - ServerErrors
     Properties:
       RestApiId: !Ref RestApi
       StageName: prod
