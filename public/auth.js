@@ -21,6 +21,7 @@ async function showAccount() {
   function showSignedOut(message) {
     closeInspections();
     closeReviews();
+    hideWorkspace();
     statusText.textContent = message;
     signIn.hidden = false;
     signOut.hidden = true;
@@ -39,6 +40,7 @@ async function showAccount() {
   signOut.onclick = async function () {
     closeInspections();
     closeReviews();
+    hideWorkspace();
     await manager.removeUser();
     const logout = new URL("/logout", authSettings.domain);
     logout.searchParams.set("client_id", authSettings.clientId);
@@ -68,8 +70,7 @@ async function showAccount() {
     }
     const groups = user.profile["cognito:groups"] || [];
     const roles = groups.filter((group) => group === "Inspectors" || group === "Reviewers");
-    statusText.textContent =
-      "Signed in as " + user.profile.email + ". Groups: " + (roles.join(", ") || "none");
+    showWorkspace(user.profile.email, roles);
     signOut.hidden = false;
     if (roles.includes("Inspectors")) openInspections(user.id_token);
     if (roles.includes("Reviewers")) openReviews(user.id_token);

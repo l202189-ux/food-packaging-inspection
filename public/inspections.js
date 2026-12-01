@@ -96,24 +96,42 @@ inspectionForm.addEventListener("submit", async (event) => {
   }
 });
 
-function displayInspection(record) {
-  const article = document.createElement("article");
-  article.className = "inspection-record";
-  const title = document.createElement("h3");
-  title.textContent = record.productName;
-  const details = document.createElement("p");
-  details.textContent = record.defect + " | " + record.status;
-  const date = document.createElement("p");
-  date.textContent = new Date(record.createdAt).toLocaleString();
+function inspectionRow(record) {
+  const row = document.createElement("tr");
+  const photoCell = row.insertCell();
+  const link = document.createElement("a");
+  link.className = "photo-link";
+  link.href = record.photoUrl;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
   const image = document.createElement("img");
   image.alt = "Photograph of " + record.productName;
   image.referrerPolicy = "no-referrer";
-  image.src = record.photoUrl;
+  link.append(image, "View full photo");
+  photoCell.append(link);
+
+  const product = row.insertCell();
+  product.className = "product";
+  product.textContent = record.productName;
+  row.insertCell().textContent = record.defect;
+  const date = row.insertCell();
+  date.className = "date";
+  date.textContent = new Date(record.createdAt).toLocaleString();
+  const status = row.insertCell();
+  status.className = "status";
+  if (record.status === "Pending") status.classList.add("status-pending");
+  if (record.status === "Reviewed") status.classList.add("status-reviewed");
+  status.textContent = record.status;
+  return { row, image };
+}
+
+function displayInspection(record) {
+  const { row, image } = inspectionRow(record);
   image.onerror = () => {
     image.alt = "Photograph unavailable. Refresh to renew the photo link.";
   };
-  article.append(title, details, date, image);
-  inspectionList.append(article);
+  image.src = record.photoUrl;
+  inspectionList.append(row);
 }
 
 async function loadInspections(reset) {

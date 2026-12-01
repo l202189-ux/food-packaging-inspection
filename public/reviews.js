@@ -56,17 +56,11 @@ function setReviewBusy(busy) {
 }
 
 function displayReview(record) {
-  const article = document.createElement("article");
-  article.className = "inspection-record";
-  const title = document.createElement("h3");
-  title.textContent = record.productName;
-  const details = document.createElement("p");
-  details.textContent = record.defect + " | " + record.status;
-  const date = document.createElement("p");
-  date.textContent = new Date(record.createdAt).toLocaleString();
-  const image = document.createElement("img");
-  image.alt = "Photograph of " + record.productName;
-  image.referrerPolicy = "no-referrer";
+  const { row, image } = inspectionRow(record);
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = "Mark as reviewed";
+  button.disabled = true;
   image.onload = () => {
     button.dataset.photoReady = "yes";
     button.disabled = reviewBusy;
@@ -76,14 +70,10 @@ function displayReview(record) {
     button.dataset.photoReady = "no";
     button.disabled = true;
   };
-  const button = document.createElement("button");
-  button.type = "button";
-  button.textContent = "Mark as reviewed";
-  button.disabled = true;
   image.src = record.photoUrl;
   button.onclick = () => markReviewed(record);
-  article.append(title, details, date, image, button);
-  reviewList.append(article);
+  row.insertCell().append(button);
+  reviewList.append(row);
 }
 
 async function loadReviews(reset) {
