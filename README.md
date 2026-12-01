@@ -34,3 +34,14 @@ Use a Google OAuth web client with this authorized redirect URI:
 Enter the Google client ID and secret as stack parameters. Copy the public UserPoolId and WebClientId outputs
 into `public/auth-config.js`. New Google users join Inspectors on first sign-in. To give a second account
 review access, add its signed-in user to Reviewers in Cognito and sign in again.
+
+## Inspection API
+
+Deploy `infrastructure/inspections.yml` as a separate CloudFormation stack in Sydney. Use the existing
+Cognito pool and app client IDs as parameters. Do not redeploy the authentication stack.
+
+Copy the InspectionApiUrl output (including the stage) into `public/inspection-config.js` and push to main.
+The REST API accepts Cognito ID tokens. Inspectors can submit one JPEG or PNG up to 2 MiB and view their
+own records. Photographs are private in S3 and are shown using short-lived signed URLs. Refresh the
+inspection history to renew the photo links. The DynamoDB table uses on-demand billing and the Lambda log
+group retains logs for seven days.

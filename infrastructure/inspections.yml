@@ -1,0 +1,340 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Private inspection photographs and authenticated inspection REST API.
+Parameters:
+  UserPoolId:
+    Type: String
+    Default: ap-southeast-2_RN95KLFHs
+  AppClientId:
+    Type: String
+    Default: 68kbqdnfeev8gnv1gkc82d7jrn
+  WebsiteOrigin:
+    Type: String
+    Default: https://main.d2w303wmt2hd9q.amplifyapp.com
+
+Resources:
+  Photos:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        IgnorePublicAcls: true
+        BlockPublicPolicy: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+
+  Inspections:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: owner
+          AttributeType: S
+        - AttributeName: inspectionId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: owner
+          KeyType: HASH
+        - AttributeName: inspectionId
+          KeyType: RANGE
+
+  InspectionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: InspectionData
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - s3:PutObject
+                  - s3:GetObject
+                  - s3:DeleteObject
+                Resource: !Sub ${Photos.Arn}/inspections/*
+              - Effect: Allow
+                Action:
+                  - dynamodb:PutItem
+                  - dynamodb:Query
+                Resource: !GetAtt Inspections.Arn
+
+  InspectionFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      Runtime: python3.13
+      Handler: index.handler
+      Role: !GetAtt InspectionRole.Arn
+      Timeout: 20
+      MemorySize: 256
+      Environment:
+        Variables:
+          BUCKET: !Ref Photos
+          TABLE: !Ref Inspections
+          ORIGIN: !Ref WebsiteOrigin
+          APP_CLIENT_ID: !Ref AppClientId
+      Code:
+        ZipFile: |
+          import base64
+          import binascii
+          import json
+          import os
+          import uuid
+          from datetime import datetime, timezone
+
+          import boto3
+          from boto3.dynamodb.conditions import Key
+
+          s3 = boto3.client("s3")
+          table = boto3.resource("dynamodb").Table(os.environ["TABLE"])
+          bucket = os.environ["BUCKET"]
+          max_size = 2 * 1024 * 1024
+          defects = {
+              "Damaged packaging", "Broken seal",
+              "Unreadable batch code", "Missing label"
+          }
+
+          def reply(status, data):
+              return {
+                  "statusCode": status,
+                  "headers": {
+                      "Content-Type": "application/json",
+                      "Access-Control-Allow-Origin": os.environ["ORIGIN"],
+                      "Cache-Control": "no-store"
+                  },
+                  "body": json.dumps(data)
+              }
+
+          def create_inspection(event, owner):
+              try:
+                  data = json.loads(event.get("body") or "{}")
+                  product = data["productName"].strip()
+                  defect = data["defect"]
+                  content_type = data["contentType"]
+                  encoded = data["photo"]
+                  if not product or len(product) > 100 or defect not in defects:
+                      raise ValueError()
+                  if len(encoded) > 4 * ((max_size + 2) // 3):
+                      raise ValueError()
+                  photo = base64.b64decode(encoded, validate=True)
+                  if not photo or len(photo) > max_size:
+                      raise ValueError()
+                  if content_type == "image/jpeg" and photo.startswith(b"\xff\xd8\xff"):
+                      extension = "jpg"
+                  elif content_type == "image/png" and photo.startswith(b"\x89PNG\r\n\x1a\n"):
+                      extension = "png"
+                  else:
+                      raise ValueError()
+              except (ValueError, KeyError, TypeError, AttributeError, binascii.Error):
+                  return reply(400, {"message": "Enter a product, select a defect and choose a valid JPEG or PNG up to 2 MB."})
+
+              created = datetime.now(timezone.utc).isoformat()
+              inspection_id = created + "#" + uuid.uuid4().hex
+              photo_key = "inspections/" + owner + "/" + uuid.uuid4().hex + "." + extension
+              record = {
+                  "owner": owner,
+                  "inspectionId": inspection_id,
+                  "productName": product,
+                  "defect": defect,
+                  "createdAt": created,
+                  "status": "Pending",
+                  "photoKey": photo_key
+              }
+
+              # A record is only visible after its photograph has been stored.
+              s3.put_object(Bucket=bucket, Key=photo_key, Body=photo, ContentType=content_type)
+              try:
+                  table.put_item(Item=record, ConditionExpression="attribute_not_exists(inspectionId)")
+              except Exception:
+                  # Keep the upload if the database result is uncertain.
+                  print("Inspection database write failed")
+                  raise
+              print("Inspection submitted")
+              return reply(201, {"inspectionId": inspection_id, "status": "Pending"})
+
+          def list_inspections(event, owner):
+              parameters = {
+                  "KeyConditionExpression": Key("owner").eq(owner),
+                  "ScanIndexForward": False,
+                  "Limit": 20,
+                  "ConsistentRead": True
+              }
+              cursor = (event.get("queryStringParameters") or {}).get("cursor")
+              if cursor:
+                  if len(cursor) > 100:
+                      return reply(400, {"message": "Invalid inspection cursor."})
+                  parameters["ExclusiveStartKey"] = {"owner": owner, "inspectionId": cursor}
+              result = table.query(**parameters)
+              records = []
+              for item in result["Items"]:
+                  url = s3.generate_presigned_url(
+                      "get_object", Params={"Bucket": bucket, "Key": item["photoKey"]},
+                      ExpiresIn=300
+                  )
+                  records.append({
+                      "inspectionId": item["inspectionId"],
+                      "productName": item["productName"],
+                      "defect": item["defect"],
+                      "createdAt": item["createdAt"],
+                      "status": item["status"],
+                      "photoUrl": url
+                  })
+              last = result.get("LastEvaluatedKey", {})
+              print("Inspection history requested")
+              return reply(200, {"records": records, "nextCursor": last.get("inspectionId", "")})
+
+          def handler(event, context):
+              claims = event.get("requestContext", {}).get("authorizer", {}).get("claims") or {}
+              owner = claims.get("sub")
+              groups = claims.get("cognito:groups") or []
+              if isinstance(groups, str):
+                  groups = [group.strip(" []\"'") for group in groups.split(",")]
+              if (not owner or claims.get("token_use") != "id"
+                      or claims.get("aud") != os.environ["APP_CLIENT_ID"]
+                      or "Inspectors" not in groups):
+                  return reply(403, {"message": "Inspector access required."})
+
+              try:
+                  if event["httpMethod"] == "POST":
+                      return create_inspection(event, owner)
+                  if event["httpMethod"] == "GET":
+                      return list_inspections(event, owner)
+                  return reply(405, {"message": "Method not allowed."})
+              except Exception as error:
+                  print("Inspection request failed:", type(error).__name__)
+                  return reply(500, {"message": "The inspection request failed. Please try again."})
+
+  InspectionLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${InspectionFunction}
+      RetentionInDays: 7
+
+  RestApi:
+    Type: AWS::ApiGateway::RestApi
+    Properties:
+      Name: packaging-inspection-rest
+      EndpointConfiguration:
+        Types: [REGIONAL]
+
+  CognitoAuthorizer:
+    Type: AWS::ApiGateway::Authorizer
+    Properties:
+      Name: packaging-users
+      RestApiId: !Ref RestApi
+      Type: COGNITO_USER_POOLS
+      IdentitySource: method.request.header.Authorization
+      IdentityValidationExpression: !Sub ^${AppClientId}$
+      ProviderARNs:
+        - !Sub arn:${AWS::Partition}:cognito-idp:${AWS::Region}:${AWS::AccountId}:userpool/${UserPoolId}
+
+  InspectionResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: !Ref RestApi
+      ParentId: !GetAtt RestApi.RootResourceId
+      PathPart: inspections
+
+  GetInspections:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref RestApi
+      ResourceId: !Ref InspectionResource
+      HttpMethod: GET
+      AuthorizationType: COGNITO_USER_POOLS
+      AuthorizerId: !Ref CognitoAuthorizer
+      Integration:
+        Type: AWS_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${InspectionFunction.Arn}/invocations
+
+  PostInspection:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref RestApi
+      ResourceId: !Ref InspectionResource
+      HttpMethod: POST
+      AuthorizationType: COGNITO_USER_POOLS
+      AuthorizerId: !Ref CognitoAuthorizer
+      Integration:
+        Type: AWS_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${InspectionFunction.Arn}/invocations
+
+  Preflight:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref RestApi
+      ResourceId: !Ref InspectionResource
+      HttpMethod: OPTIONS
+      AuthorizationType: NONE
+      Integration:
+        Type: MOCK
+        RequestTemplates:
+          application/json: '{"statusCode": 200}'
+        IntegrationResponses:
+          - StatusCode: "200"
+            ResponseParameters:
+              method.response.header.Access-Control-Allow-Origin: !Sub "'${WebsiteOrigin}'"
+              method.response.header.Access-Control-Allow-Headers: "'Content-Type,Authorization'"
+              method.response.header.Access-Control-Allow-Methods: "'GET,POST,OPTIONS'"
+      MethodResponses:
+        - StatusCode: "200"
+          ResponseParameters:
+            method.response.header.Access-Control-Allow-Origin: true
+            method.response.header.Access-Control-Allow-Headers: true
+            method.response.header.Access-Control-Allow-Methods: true
+
+  ClientErrors:
+    Type: AWS::ApiGateway::GatewayResponse
+    Properties:
+      RestApiId: !Ref RestApi
+      ResponseType: DEFAULT_4XX
+      ResponseParameters:
+        gatewayresponse.header.Access-Control-Allow-Origin: !Sub "'${WebsiteOrigin}'"
+
+  ServerErrors:
+    Type: AWS::ApiGateway::GatewayResponse
+    Properties:
+      RestApiId: !Ref RestApi
+      ResponseType: DEFAULT_5XX
+      ResponseParameters:
+        gatewayresponse.header.Access-Control-Allow-Origin: !Sub "'${WebsiteOrigin}'"
+
+  InvokeInspection:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref InspectionFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${RestApi}/*/*/inspections
+
+  Deployment:
+    Type: AWS::ApiGateway::Deployment
+    DependsOn: [GetInspections, PostInspection, Preflight, InvokeInspection, InspectionLogs, ClientErrors, ServerErrors]
+    Properties:
+      RestApiId: !Ref RestApi
+      StageName: prod
+
+Outputs:
+  InspectionApiUrl:
+    Value: !Sub https://${RestApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/prod
+  InspectionTable:
+    Value: !Ref Inspections
+  PhotoBucket:
+    Value: !Ref Photos
+  InspectionFunctionName:
+    Value: !Ref InspectionFunction

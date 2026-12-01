@@ -7,6 +7,8 @@
     <link rel="stylesheet" href="style.css" />
     <script defer src="vendor/oidc-client-ts.min.js"></script>
     <script defer src="auth-config.js"></script>
+    <script defer src="inspection-config.js"></script>
+    <script defer src="inspections.js"></script>
     <script defer src="auth.js"></script>
   </head>
   <body>
@@ -38,6 +40,32 @@
           <summary>Missing label</summary>
           <p>Show the whole side of the package where the label should appear.</p>
         </details>
+      </section>
+      <section id="inspection-area" hidden>
+        <h2>Submit an inspection</h2>
+        <p id="inspection-status" role="status"></p>
+        <form id="inspection-form" hidden>
+          <label for="product-name">Product name</label>
+          <input id="product-name" type="text" required maxlength="100" />
+          <label for="defect">Defect category</label>
+          <select id="defect" required>
+            <option value="">Choose a defect</option>
+            <option>Damaged packaging</option>
+            <option>Broken seal</option>
+            <option>Unreadable batch code</option>
+            <option>Missing label</option>
+          </select>
+          <label for="photo">Photograph (JPEG or PNG, up to 2 MB)</label>
+          <input id="photo" type="file" accept="image/jpeg,image/png" required />
+          <button id="submit-inspection" type="submit">Submit inspection</button>
+        </form>
+        <section id="history-area" hidden>
+          <h2>My Inspections</h2>
+          <button id="refresh-inspections" type="button">Refresh</button>
+          <p id="history-status" role="status"></p>
+          <div id="inspection-list"></div>
+          <button id="more-inspections" type="button" hidden>Load more</button>
+        </section>
       </section>
     </main>
   </body>
